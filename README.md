@@ -1,61 +1,83 @@
-design_task:
-  description: >
-    Take the high level requirements described here and prepare a detailed design for the engineering team;
-    Here are the requirements: {requirements}
-    IMPORTANT: Only output the design in markdown format, laying out the module(s), classes, functions.
-    Do not actually write any code. Function or method signatures only.
-    You should assign work to the following engineers: backend_engineer, frontend_engineer, test_engineer.
-    The backend_engineer should write the backend python code.
-    The frontend_engineer should make a gradio app.
-    The test_engineer should write unit tests for the backend module.
-    All engineers will be working in the same sandbox directory. There is no directory structure, all files are in the same directory.
-    Everything runs in a uv project with gradio installed.
-  expected_output: >
-    A detailed design to achieve the requirements, identifying code structure, and assignments to the engineers.
-  agent: engineering_lead
-  output_file: sandbox/design.md
+# CrewAI Agents
 
-code_task:
-  description: >
-    Write a python code that implements the design described by the engineering lead, in order to achieve the requirements.
-    Here are the requirements: {requirements}
-  expected_output: >
-    Python files written to the sandbox and tested that implement the design and achieve the requirements.
-    IMPORTANT: Use your sandbox tools to write and check the code.
-  agent: backend_engineer
-  context:
-    - design_task
+Four small multi-agent projects built with [CrewAI](https://docs.crewai.com). Each folder is independent, with its own dependencies, agent and task definitions, and lockfile.
 
-frontend_task:
-  description: >
-    Write a gradio UI in a module app.py that demonstrates the backend code, as described in the design.
-    Assume there is only 1 user, and have the UI be professional, polished, clean.
-    Then write a separate validation script (e.g. _validate.py) that imports app.py and confirms the Blocks object constructs without error, and run it via your sandbox tools.
-    IMPORTANT: the validation script must NOT call `.launch()` — that would block until timeout. Just import and instantiate.
-    Here are the requirements: {requirements}
-  expected_output: >
-    A gradio UI in module app.py written to the sandbox that demonstrates the functionality.
-    The file should be ready so that it can be run as-is, in the same sandbox directory as the backend code.
-    IMPORTANT: Use your sandbox tools to write and check the code.
-  agent: frontend_engineer
-  context:
-    - code_task
-    - design_task
+| Project | What it does | Agents | Process |
+|---|---|---|---|
+| [`researcher`](./researcher) | Researches a topic (default: AI LLMs) and writes a report | Researcher, reporting analyst | Sequential |
+| [`debate`](./debate) | Argues for and against a motion, then judges the winner | Debater, judge | Sequential |
+| [`financial_researcher`](./financial_researcher) | Searches the web and writes a report on a company | Researcher, analyst | Sequential |
+| [`stock_picker`](./stock_picker) | Finds trending Indian companies, researches them, picks one and sends a push notification | Manager, company finder, financial researcher, stock picker | Hierarchical, with memory |
 
-test_task:
-  description: >
-    Write unit tests for the backend module, in a single test file, using the stdlib `unittest` module.
-    Do not write tests for app.py (the gradio frontend).
-    Fix any errors in the backend code so that the unit tests pass.
-    Keep working until all unit tests pass.
-    If you change any backend code, ensure that the unit tests pass and that the gradio app in app.py will still work.
-    Avoid making any changes that might break the gradio app in app.py.
-  expected_output: >
-    A single test file that can be run to test the backend module.
-    IMPORTANT: Use your sandbox tools to write and run the unit tests.
-    Output a summary of the results of the unit tests.
-  agent: test_engineer
-  context:
-    - code_task
-    - design_task
-  output_file: sandbox/test_summary.md
+All agents use `openai/gpt-5.4-mini`.
+
+## Requirements
+
+- Python 3.10 to 3.13
+- [uv](https://docs.astral.sh/uv/)
+- API keys, depending on the project:
+
+| Variable | Needed by |
+|---|---|
+| `OPENAI_API_KEY` | All projects |
+| `SERPER_API_KEY` ([serper.dev](https://serper.dev)) | `financial_researcher`, `stock_picker` |
+| `PUSHOVER_USER`, `PUSHOVER_TOKEN` ([pushover.net](https://pushover.net)) | `stock_picker` |
+
+## Setup and usage
+
+```bash
+git clone https://github.com/mank-423/crewai-agents.git
+cd crewai-agents/debate   # or any other project folder
+uv sync
+```
+
+Create a `.env` file inside that project folder:
+
+```env
+OPENAI_API_KEY=your-key
+SERPER_API_KEY=your-key
+PUSHOVER_USER=your-user-key
+PUSHOVER_TOKEN=your-app-token
+```
+
+Include only the keys the project needs. Then run it from the same folder:
+
+```bash
+uv run run_crew
+```
+
+## Inputs and outputs
+
+| Project | Input | Output |
+|---|---|---|
+| `researcher` | `topic` in `main.py` | `report.md` |
+| `debate` | Motion, typed when prompted | `output/propose.md`, `output/oppose.md`, `output/decide.md` |
+| `financial_researcher` | Company name, typed when prompted | `output/report.md` |
+| `stock_picker` | `sector` in `main.py` (default: Technology) | `output/trending_companies.json`, `output/research_report.json`, `output/decision.md` |
+
+Each run overwrites the previous output files. The committed outputs serve as examples.
+
+## Project layout
+
+```
+<project>/
+├── src/<project>/
+│   ├── config/
+│   │   ├── agents.yaml   # roles, goals, backstories, models
+│   │   └── tasks.yaml    # task descriptions and expected outputs
+│   ├── tools/            # custom tools (not in every crew's use)
+│   ├── crew.py           # wires agents and tasks together
+│   └── main.py           # entry point and inputs
+└── pyproject.toml
+```
+
+To change behaviour, start with the two YAML files.
+
+## Notes
+
+- `stock_picker` has CrewAI tracing enabled. Set `tracing=False` in `crew.py` if you don't want run data traced.
+- The `train`, `test` and `run_with_trigger` commands still use template inputs (`topic`, `current_year`). Update them in `main.py` before using them with `debate`, `financial_researcher` or `stock_picker`.
+
+## Disclaimer
+
+The financial reports and stock picks are AI-generated and for learning purposes only. They are not investment advice.
